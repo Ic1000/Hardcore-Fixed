@@ -207,12 +207,6 @@ entity:SetCallback("OnSpawned", function()
 end)
 
 entity:SetCallback("OnDespawned", function()
-	local sound = Instance.new("Sound")
-	sound.Parent = SoundService
-	sound.SoundId = "rbxassetid://126631007956569"
-	sound.Volume = 4
-	sound:Play()
-	
 	-- Nếu người chơi còn sống sau khi Ripper biến mất -> Nhận thành tựu
 	local char = LocalPlayer.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
