@@ -69,7 +69,11 @@ local function SetEntityPositionOnFloor(targetRoom)
 
 	local raycastParams = RaycastParams.new()
 	raycastParams.FilterType = Enum.RaycastFilterType.Exclude
-	raycastParams.FilterDescendantsInstances = {s, plr.Character}
+	local excludeList = { s }
+	if plr.Character then
+		table.insert(excludeList, plr.Character)
+	end
+	raycastParams.FilterDescendantsInstances = excludeList
 
 	local raycastResult = workspace:Raycast(rayOrigin, rayDirection, raycastParams)
 
@@ -95,82 +99,74 @@ if entity:FindFirstChild("Part") then
 	entity.Part.CFrame = entity.CFrame
 end
 
+local camera = workspace.CurrentCamera
+local cameraShaker
+local okShaker, CameraShaker = pcall(function()
+	return require(ReplicatedStorage:WaitForChild("CameraShaker", 5))
+end)
+if okShaker and CameraShaker and camera then
+	pcall(function()
+		cameraShaker = CameraShaker.new(Enum.RenderPriority.Camera.Value, function(shakeCF)
+			camera.CFrame = camera.CFrame * shakeCF
+		end)
+		cameraShaker:Start()
+	end)
+end
+
 -- ========================================================
 -- HIỆU ỨNG PHÒNG XANH DỄ NHÌN & ÂM THANH KHỞI ĐẦU
 -- ========================================================
-
--- Làm xanh nhẹ hệ thống đèn trong phòng nhưng không làm mất tầm nhìn
-local lightTweenInfo = TweenInfo.new(3, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
-local blueLightColor = {Color = Color3.fromRGB(100, 180, 255)}
-
-for _, descendant in ipairs(workspace.CurrentRooms:GetDescendants()) do
-	if descendant:IsA("Light") then
-		TweenService:Create(descendant, lightTweenInfo, blueLightColor):Play()
-	end
-end
 
 pcall(function()
 	if entity:FindFirstChild("Ambience") then entity.Ambience:Stop() end
 	if entity:FindFirstChild("AmbienceFar") then entity.AmbienceFar:Stop() end
 end)
 
-local pointLight = Instance.new("PointLight")
-pointLight.Color = Color3.fromRGB(0, 150, 255)
-pointLight.Range = 60
-pointLight.Brightness = 1.5
-pointLight.Parent = entity
-
-TweenService:Create(pointLight, TweenInfo.new(3), {Brightness = 3}):Play()
-
 local sound = Instance.new("Sound")
 sound.SoundId = "rbxassetid://137044859218769"
 sound.Looped = false
 sound.Volume = 2
 sound.Parent = entity
-sound:Play()
+pcall(function()
+	sound:Play()
+end)
 
--- Cân chỉnh ColorCorrection dịu hơn, không bị tối đen thui để vẫn thấy đường đi
-local frost = Instance.new("ColorCorrectionEffect")
-frost.Name = "Frostbite_Effect"
-frost.Parent = Lighting
-TweenService:Create(frost, TweenInfo.new(10), {
-	TintColor = Color3.fromRGB(180, 210, 255), -- Xanh sáng, dịu mắt
-	Saturation = -0.2,                        -- Giảm bớt độ xám để không bị tối quá
-	Contrast = 0.05
-}):Play()
+local oldCC = Lighting:FindFirstChild("Frostbite_ColorCorrection")
+if oldCC then
+	oldCC:Destroy()
+end
+
+local freezeCC = Instance.new("ColorCorrectionEffect")
+freezeCC.Name = "Frostbite_ColorCorrection"
+freezeCC.TintColor = Color3.new(1, 1, 1)
+freezeCC.Enabled = false
+freezeCC.Parent = Lighting
 
 -- Tạm ẩn các hiệu ứng khuôn mặt và khói ban đầu
 local attachment = entity:FindFirstChild("Attachment") or s:FindFirstChild("Attachment", true)
 if attachment then
-	for _, v in ipairs({"face", "Heylois", "BlackTrai2l", "BlackTrai3l", "smoke"}) do
-		local child = attachment:FindFirstChild(v)
-		if child then 
-			if child:IsA("ParticleEmitter") or child:IsA("BillboardGui") or child:IsA("Decal") then
-				child.Enabled = false 
-			end
+	for _, name in ipairs({ "face", "BlackTrail", "Heylois" }) do
+		local obj = attachment:FindFirstChild(name)
+		if obj and (obj:IsA("ParticleEmitter") or obj:IsA("BillboardGui")) then
+			obj.Enabled = false
+		end
+	end
+	for _, name in ipairs({ "smoke", "BlackTrai3l", "BlackTrai2l" }) do
+		local obj = attachment:FindFirstChild(name)
+		if obj and (obj:IsA("ParticleEmitter") or obj:IsA("BillboardGui")) then
+			obj.Enabled = true
 		end
 	end
 end
 
-local hitbox = 80
-local shakeConnection
-shakeConnection = RunService.Heartbeat:Connect(function()
-	local chr = plr.Character
-	if chr and chr:FindFirstChild("HumanoidRootPart") and s and s.PrimaryPart then
-		local distance = (s.PrimaryPart.Position - chr.HumanoidRootPart.Position).Magnitude
-		if distance <= hitbox then
-			pcall(function()
-				local CameraShaker = require(ReplicatedStorage.CameraShaker)
-				local camera = workspace.CurrentCamera
-				local camShake = CameraShaker.new(Enum.RenderPriority.Camera.Value, function(shakeCf)
-					camera.CFrame = camera.CFrame * shakeCf
-				end)
-				camShake:Start()
-				camShake:ShakeOnce(9, 8, 0.1, 2, 1, 6)
-			end)
-		end
-	end
-end)
+local introShake
+if cameraShaker then
+	pcall(function()
+		introShake = cameraShaker:StartShake(3.6, 55, 5)
+	end)
+end
+
+local freezeShake
 
 -- ========================================================
 -- SAU 8 GIÂY: KÍCH HOẠT FULL FACE, KHÓI VÀ HIỆU ỨNG GƯƠNG MẶT
@@ -178,10 +174,31 @@ end)
 
 task.wait(8)
 
+if not s or not s.Parent then
+	return
+end
+
+if introShake then
+	pcall(function()
+		introShake:StartFadeOut(2.5)
+	end)
+end
+
+if cameraShaker then
+	pcall(function()
+		freezeShake = cameraShaker:StartShake(2, 55, 25, nil, Vector3.new(5, 5, 5))
+	end)
+end
+
+freezeCC.Enabled = true
+TweenService:Create(freezeCC, TweenInfo.new(7), {
+	TintColor = Color3.new(0.00784314, 0.188235, 1),
+}):Play()
+
 if attachment then
-	for _, v in ipairs({"face", "Heylois", "BlackTrai2l", "BlackTrai3l", "smoke"}) do
+	for _, v in ipairs({ "face", "Heylois", "BlackTrail", "BlackTrai2l", "BlackTrai3l", "smoke" }) do
 		local child = attachment:FindFirstChild(v)
-		if child then 
+		if child then
 			if child:IsA("ParticleEmitter") then
 				child.Enabled = true
 				child.Rate = 500
@@ -228,7 +245,9 @@ activeSound.SoundId = "rbxassetid://127072724991408"
 activeSound.Volume = 1.5
 activeSound.Looped = true
 activeSound.Parent = entity
-activeSound:Play()
+pcall(function()
+	activeSound:Play()
+end)
 
 local function IsLighterActive(character)
 	if not character then return false end
@@ -270,8 +289,11 @@ end
 plr.CharacterAdded:Connect(setupCharacter)
 
 task.spawn(function()
-	while active do
+	while active and s and s.Parent do
 		task.wait(1)
+		if not active or not s or not s.Parent then
+			break
+		end
 		local chr = plr.Character
 		if chr then
 			local hum = chr:FindFirstChildOfClass("Humanoid")
@@ -282,7 +304,7 @@ task.spawn(function()
 					pcall(function()
 						local stats = ReplicatedStorage:FindFirstChild("GameStats")
 						local playerStat = stats and stats:FindFirstChild("Player_" .. plr.Name)
-						if playerStat and playerStat:FindFirstChild("Total") then
+						if playerStat and playerStat:FindFirstChild("Total") and playerStat.Total:FindFirstChild("DeathCause") then
 							playerStat.Total.DeathCause.Value = "Frostbite"
 						end
 					end)
@@ -302,69 +324,98 @@ local function Cleanup()
 	cleanedUp = true
 	active = false
 
-	if shakeConnection then
-		shakeConnection:Disconnect()
-		shakeConnection = nil
+	if freezeShake then
+		pcall(function()
+			freezeShake:StartFadeOut(15)
+		end)
+	end
+	if introShake then
+		pcall(function()
+			introShake:StartFadeOut(1)
+		end)
 	end
 
-	if diedConn then diedConn:Disconnect() end
+	if diedConn then
+		diedConn:Disconnect()
+		diedConn = nil
+	end
 
-	pcall(function()
-		if attachment then
-			for _, v in ipairs({"face", "Heylois", "BlackTrai2l", "BlackTrai3l", "smoke"}) do
-				local child = attachment:FindFirstChild(v)
-				if child then 
-					if child:IsA("ParticleEmitter") then child.Enabled = false end
-				end
-			end
-		end
-	end)
-
-	pcall(function()
-		local frostbiteModel = s:FindFirstChild("Frostbite") or s
-		if frostbiteModel then
-			local frostyNew = frostbiteModel:FindFirstChild("FrostyNew") or frostbiteModel
-			if frostyNew then
-				local frostPart = frostyNew:FindFirstChild("part") or frostyNew
-				for _, particle in ipairs(frostPart:GetDescendants()) do
-					if particle:IsA("ParticleEmitter") then
-						particle.Enabled = false
-					end
-				end
-			end
-		end
-	end)
-
+	local des
 	pcall(function()
 		if entity and entity.Parent then
 			if entity:FindFirstChild("Ambience") then entity.Ambience:Stop() end
 			if entity:FindFirstChild("AmbienceFar") then entity.AmbienceFar:Stop() end
 			if entity:FindFirstChild("Frostbite_ActiveSound") then entity.Frostbite_ActiveSound:Stop() end
+		end
 
-			local des = Instance.new("Sound")
-			des.SoundId = "rbxassetid://111715441853991"
-			des.Looped = false
-			des.Volume = 1.5
-			des.Parent = workspace
-			des:Play()
+		des = Instance.new("Sound")
+		des.SoundId = "rbxassetid://111715441853991"
+		des.Looped = false
+		des.Volume = 1.5
+		des.Parent = workspace
+		des:Play()
 
-			Debris:AddItem(des, 6)
+		Debris:AddItem(des, 6)
+	end)
+
+	pcall(function()
+		if attachment then
+			for _, v in ipairs({ "face", "Heylois", "BlackTrail" }) do
+				local child = attachment:FindFirstChild(v)
+				if child and (child:IsA("ParticleEmitter") or child:IsA("BillboardGui")) then
+					child.Enabled = false
+				end
+			end
 		end
 	end)
+
+	pcall(function()
+		local frostPart = entity:FindFirstChild("Part") or entity:FindFirstChild("part")
+		if frostPart then
+			for _, particle in ipairs(frostPart:GetDescendants()) do
+				if particle:IsA("ParticleEmitter") then
+					particle.Enabled = false
+				end
+			end
+		end
+	end)
+
+	if des and des.Parent then
+		if des.IsLoaded and des.TimeLength > 0 then
+			task.wait(math.min(des.TimeLength, 4))
+		else
+			task.wait(3)
+		end
+	else
+		task.wait(3)
+	end
+
+	if attachment then
+		for _, v in ipairs({ "face", "Heylois", "BlackTrail", "BlackTrai2l", "BlackTrai3l", "smoke" }) do
+			local child = attachment:FindFirstChild(v)
+			if child and (child:IsA("ParticleEmitter") or child:IsA("BillboardGui")) then
+				child.Enabled = false
+			end
+		end
+	end
+
+	task.wait(2)
 
 	pcall(function()
 		if s and s.Parent then s:Destroy() end
 	end)
 
-	if frost then
-		local tweenOut = TweenService:Create(frost, TweenInfo.new(3), {
+	if freezeCC and freezeCC.Parent then
+		local tweenOut = TweenService:Create(freezeCC, TweenInfo.new(3), {
 			TintColor = Color3.fromRGB(255, 255, 255),
 			Saturation = 0,
-			Contrast = 0
+			Contrast = 0,
 		})
 		tweenOut:Play()
-		tweenOut.Completed:Connect(function()
-			if frost then frost:Destroy() end
+		tweenOut.Completed:Once(function()
+			if freezeCC and freezeCC.Parent then
+				freezeCC:Destroy()
+			end
 		end)
 	end
 end
@@ -385,9 +436,9 @@ if plr.Character then
 	local hum = plr.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.Died:Connect(function()
-			if roomConnection then 
-				roomConnection:Disconnect() 
-				roomConnection = nil 
+			if roomConnection then
+				roomConnection:Disconnect()
+				roomConnection = nil
 			end
 			Cleanup()
 		end)
