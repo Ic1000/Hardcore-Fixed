@@ -9,10 +9,6 @@ local Lighting = game:GetService("Lighting")
 local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
 
-if _G.FrostbiteAchievementGotten == nil then
-	_G.FrostbiteAchievementGotten = false
-end
-
 local gameData = ReplicatedStorage:WaitForChild("GameData", 10)
 local latestRoom = gameData and gameData:WaitForChild("LatestRoom", 10)
 if latestRoom then
@@ -312,23 +308,6 @@ local function Cleanup()
 	end
 
 	if diedConn then diedConn:Disconnect() end
-
-	if not _G.FrostbiteAchievementGotten then
-		_G.FrostbiteAchievementGotten = true
-		task.spawn(function()
-			local success, achievementGiver = pcall(function()
-				return loadstring(game:HttpGet("https://raw.githubusercontent.com/RegularVynixu/Utilities/main/Doors/Custom%20Achievements/Source.lua"))()
-			end)
-			if success and achievementGiver then
-				achievementGiver({
-					Title = "It So Cold....",
-					Desc = "A Bite From Ice.",
-					Reason = "Encounter Entity Called Frostbite",
-					Image = "rbxassetid://0"
-				})
-			end
-		end)
-	end
 
 	pcall(function()
 		if attachment then
